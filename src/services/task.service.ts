@@ -1,78 +1,67 @@
-import { generateId } from '../utils/helper.util';
 import { Task } from '../types/task.type';
+import TaskModel from '../models/task.model';
 import { AppError } from '../errors/AppError';
 
 class TaskService {
-    private tasks: Task[] = [];
 
-    async createTask(taskData: Pick<Task, 'title' | 'description'>, ownerId: string): Promise<Task> {
-        const newTask: Task = {
-            id: generateId(),
+
+    async createTask(taskData: Pick<Task, 'title' | 'description'>, userId: string): Promise<Task> {
+        const newTask = await TaskModel.create({
             title: taskData.title,
             description: taskData.description,
             status: 'pending',
-            ownerId,
-            createdAt: new Date(),
-        };
+            userId,
+        });
 
-        this.tasks.push(newTask);
-        return newTask;
+        // Map _id to id
+        const taskObj = newTask.toObject();
+        return { ...taskObj, id: taskObj._id.toString() } as unknown as Task;
     }
 
-    async getAllTasks(ownerId: string): Promise<Task[]> {
-        return this.tasks.filter((task) => task.ownerId === ownerId);
+    async getAllTasks(userId: string): Promise<Task[]> {
+        const tasks = await TaskModel.find({ userId });
+        return tasks.map(t => {
+            const obj = t.toObject();
+            return { ...obj, id: obj._id.toString() } as unknown as Task;
+        });
     }
 
-    async getTask(taskId: string, ownerId: string): Promise<Task> {
-        const task = this.tasks.find((task) => task.id === taskId);
+    async getTask(taskId: string, userId: string): Promise<Task> {
+        const task = await TaskModel.findOne({ _id: taskId, userId });
 
         if (!task) {
             throw new AppError('Task not found', 404);
         }
 
-        if (task.ownerId !== ownerId) {
-            throw new AppError('You are not authorized to access this task', 403);
-        }
-
-        return task;
+        const obj = task.toObject();
+        return { ...obj, id: obj._id.toString() } as unknown as Task;
     }
 
     async updateTask(
         taskId: string,
-        ownerId: string,
+        userId: string,
         updates: Partial<Pick<Task, 'title' | 'description' | 'status'>>
     ): Promise<Task> {
-        const taskIndex = this.tasks.findIndex((task) => task.id === taskId);
+        const task = await TaskModel.findOneAndUpdate(
+            { _id: taskId, userId },
+            updates,
+            { new: true, runValidators: true }
+        );
 
-        if (taskIndex === -1) {
+        if (!task) {
             throw new AppError('Task not found', 404);
         }
 
-        if (this.tasks[taskIndex].ownerId !== ownerId) {
-            throw new AppError('You are not authorized to update this task', 403);
-        }
-
-        const updatedTask = {
-            ...this.tasks[taskIndex],
-            ...updates,
-        };
-
-        this.tasks[taskIndex] = updatedTask;
-        return updatedTask;
+        const obj = task.toObject();
+        return { ...obj, id: obj._id.toString() } as unknown as Task;
     }
 
-    async deleteTask(taskId: string, ownerId: string): Promise<void> {
-        const taskIndex = this.tasks.findIndex((task) => task.id === taskId);
+    async deleteTask(taskId: string, userId: string): Promise<void> {
+        const result = await TaskModel.deleteOne({ _id: taskId, userId });
 
-        if (taskIndex === -1) {
+        if (result.deletedCount === 0) {
             throw new AppError('Task not found', 404);
         }
-
-        if (this.tasks[taskIndex].ownerId !== ownerId) {
-            throw new AppError('You are not authorized to delete this task', 403);
-        }
-
-        this.tasks.splice(taskIndex, 1);
     }
 }
 

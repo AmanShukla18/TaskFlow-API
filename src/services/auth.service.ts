@@ -1,44 +1,40 @@
 import bcrypt from 'bcrypt';
 import { generateId } from '../utils/helper.util';
 import { User } from '../types/user.type';
+import UserModel from '../models/user.model';
 import { AppError } from '../errors/AppError';
 import { signToken } from '../utils/jwt.util';
 
 class AuthService {
-    private users: User[] = [];
 
-    constructor() {
-        // Seed admin user for testing if needed
-        // this.users.push({ id: 'admin-id', email: 'admin@test.com', password: 'hashedpassword', role: 'admin' });
-    }
 
-    async signup(userData: Omit<User, 'id'>): Promise<{ user: User; token: string }> {
-        const existingUser = this.users.find((u) => u.email === userData.email);
+
+
+    async register(userData: Omit<User, 'id'>): Promise<{ user: User; token: string }> {
+        const existingUser = await UserModel.findOne({ email: userData.email });
         if (existingUser) {
             throw new AppError('User already exists', 400);
         }
 
         const hashedPassword = await bcrypt.hash(userData.password!, 12);
 
-        const newUser: User = {
-            id: generateId(),
+        const newUser = await UserModel.create({
             email: userData.email,
             password: hashedPassword,
             role: userData.role || 'user',
-        };
-
-        this.users.push(newUser);
+        });
 
         const token = signToken({ id: newUser.id, role: newUser.role });
 
         // Remove password from response
-        const { password, ...userWithoutPassword } = newUser;
+        const userWithoutPassword = newUser.toObject();
+        delete userWithoutPassword.password;
 
-        return { user: userWithoutPassword as User, token };
+        return { user: userWithoutPassword as unknown as User, token };
     }
 
     async login(userData: Pick<User, 'email' | 'password'>): Promise<{ user: User; token: string }> {
-        const user = this.users.find((u) => u.email === userData.email);
+        const user = await UserModel.findOne({ email: userData.email }).select('+password');
 
         if (!user || user.password === undefined) {
             throw new AppError('Invalid email or password', 401);
@@ -52,14 +48,17 @@ class AuthService {
 
         const token = signToken({ id: user.id, role: user.role });
 
-        const { password, ...userWithoutPassword } = user;
+        const userWithoutPassword = user.toObject();
+        delete userWithoutPassword.password;
 
-        return { user: userWithoutPassword as User, token };
+        return { user: userWithoutPassword as unknown as User, token };
     }
 
     // Helper for other services to find user
     async findUserById(id: string): Promise<User | undefined> {
-        return this.users.find((u) => u.id === id);
+        const user = await UserModel.findById(id);
+        if (!user) return undefined;
+        return user.toObject() as unknown as User;
     }
 }
 

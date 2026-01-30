@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { verifyToken } from '../utils/jwt.util';
 import { AppError } from '../errors/AppError';
+import { authService } from '../services/auth.service';
 
 // Extend Express Request interface to include user
 declare global {
@@ -14,7 +15,7 @@ declare global {
     }
 }
 
-export const protect = (req: Request, res: Response, next: NextFunction) => {
+export const protect = async (req: Request, res: Response, next: NextFunction) => {
     let token;
 
     if (
@@ -34,8 +35,12 @@ export const protect = (req: Request, res: Response, next: NextFunction) => {
         return next(new AppError('Invalid token or token expired', 401));
     }
 
-    // In a real DB scenario, we would check if user still exists. 
-    // For now, we trust the token payload as long as it verifies.
+    // Check if user still exists
+    const user = await authService.findUserById(decoded.id);
+    if (!user) {
+        return next(new AppError('The user belonging to this token no longer does exist.', 401));
+    }
+
     req.user = decoded;
     next();
 };

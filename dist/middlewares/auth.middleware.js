@@ -3,7 +3,8 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.restrictTo = exports.protect = void 0;
 const jwt_util_1 = require("../utils/jwt.util");
 const AppError_1 = require("../errors/AppError");
-const protect = (req, res, next) => {
+const auth_service_1 = require("../services/auth.service");
+const protect = async (req, res, next) => {
     let token;
     if (req.headers.authorization &&
         req.headers.authorization.startsWith('Bearer')) {
@@ -16,8 +17,11 @@ const protect = (req, res, next) => {
     if (!decoded) {
         return next(new AppError_1.AppError('Invalid token or token expired', 401));
     }
-    // In a real DB scenario, we would check if user still exists. 
-    // For now, we trust the token payload as long as it verifies.
+    // Check if user still exists
+    const user = await auth_service_1.authService.findUserById(decoded.id);
+    if (!user) {
+        return next(new AppError_1.AppError('The user belonging to this token no longer does exist.', 401));
+    }
     req.user = decoded;
     next();
 };

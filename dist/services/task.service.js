@@ -1,61 +1,51 @@
 "use strict";
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.taskService = void 0;
-const helper_util_1 = require("../utils/helper.util");
+const task_model_1 = __importDefault(require("../models/task.model"));
 const AppError_1 = require("../errors/AppError");
 class TaskService {
-    constructor() {
-        this.tasks = [];
-    }
-    async createTask(taskData, ownerId) {
-        const newTask = {
-            id: (0, helper_util_1.generateId)(),
+    async createTask(taskData, userId) {
+        const newTask = await task_model_1.default.create({
             title: taskData.title,
             description: taskData.description,
             status: 'pending',
-            ownerId,
-            createdAt: new Date(),
-        };
-        this.tasks.push(newTask);
-        return newTask;
+            userId,
+        });
+        // Map _id to id
+        const taskObj = newTask.toObject();
+        return { ...taskObj, id: taskObj._id.toString() };
     }
-    async getAllTasks(ownerId) {
-        return this.tasks.filter((task) => task.ownerId === ownerId);
+    async getAllTasks(userId) {
+        const tasks = await task_model_1.default.find({ userId });
+        return tasks.map(t => {
+            const obj = t.toObject();
+            return { ...obj, id: obj._id.toString() };
+        });
     }
-    async getTask(taskId, ownerId) {
-        const task = this.tasks.find((task) => task.id === taskId);
+    async getTask(taskId, userId) {
+        const task = await task_model_1.default.findOne({ _id: taskId, userId });
         if (!task) {
             throw new AppError_1.AppError('Task not found', 404);
         }
-        if (task.ownerId !== ownerId) {
-            throw new AppError_1.AppError('You are not authorized to access this task', 403);
-        }
-        return task;
+        const obj = task.toObject();
+        return { ...obj, id: obj._id.toString() };
     }
-    async updateTask(taskId, ownerId, updates) {
-        const taskIndex = this.tasks.findIndex((task) => task.id === taskId);
-        if (taskIndex === -1) {
+    async updateTask(taskId, userId, updates) {
+        const task = await task_model_1.default.findOneAndUpdate({ _id: taskId, userId }, updates, { new: true, runValidators: true });
+        if (!task) {
             throw new AppError_1.AppError('Task not found', 404);
         }
-        if (this.tasks[taskIndex].ownerId !== ownerId) {
-            throw new AppError_1.AppError('You are not authorized to update this task', 403);
-        }
-        const updatedTask = {
-            ...this.tasks[taskIndex],
-            ...updates,
-        };
-        this.tasks[taskIndex] = updatedTask;
-        return updatedTask;
+        const obj = task.toObject();
+        return { ...obj, id: obj._id.toString() };
     }
-    async deleteTask(taskId, ownerId) {
-        const taskIndex = this.tasks.findIndex((task) => task.id === taskId);
-        if (taskIndex === -1) {
+    async deleteTask(taskId, userId) {
+        const result = await task_model_1.default.deleteOne({ _id: taskId, userId });
+        if (result.deletedCount === 0) {
             throw new AppError_1.AppError('Task not found', 404);
         }
-        if (this.tasks[taskIndex].ownerId !== ownerId) {
-            throw new AppError_1.AppError('You are not authorized to delete this task', 403);
-        }
-        this.tasks.splice(taskIndex, 1);
     }
 }
 exports.taskService = new TaskService();

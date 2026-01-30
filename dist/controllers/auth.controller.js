@@ -1,11 +1,11 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.login = exports.signup = void 0;
+exports.login = exports.register = void 0;
 const auth_service_1 = require("../services/auth.service");
 const asyncHandler_middleware_1 = require("../middlewares/asyncHandler.middleware");
-exports.signup = (0, asyncHandler_middleware_1.asyncHandler)(async (req, res, next) => {
+exports.register = (0, asyncHandler_middleware_1.asyncHandler)(async (req, res, next) => {
     const { email, password, role } = req.body;
-    const { user, token } = await auth_service_1.authService.signup({ email, password, role });
+    const { user, token } = await auth_service_1.authService.register({ email, password, role });
     res.status(201).json({
         status: 'success',
         token,
